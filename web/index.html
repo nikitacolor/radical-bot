@@ -1,0 +1,50 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Кузница</title><script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+body{margin:0;padding:16px;font-family:system-ui,sans-serif;background:#dfe7e2;color:#1d2b27}
+header{display:flex;justify-content:space-between;align-items:center}
+button{font:inherit;border:2px solid #1d2b27;border-radius:6px;background:#fff;color:inherit;padding:8px}
+button.on{background:#f2b63d}button:disabled{opacity:.4}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+#bar{height:28px;border:2px solid #1d2b27;background:#fff;margin-top:16px}
+#fill{height:100%;width:0;background:#d5482f;transition:width .3s}
+#go{width:100%;background:#1d2b27;color:#fff;padding:14px}
+</style></head><body>
+<header><h2>Кузница</h2><b id="coins"></b></header>
+<button id="daily">Забрать 200 монет на сегодня</button>
+<h3>Мои предметы</h3><div id="inv" class="row"></div>
+<h3>Что выковать</h3><div id="shop" class="row"></div>
+<div id="bar"><div id="fill"></div></div><p id="info"></p>
+<button id="go">Перековать</button>
+<h3>Купить за игровые монеты</h3><div id="buy" class="row"></div>
+<script>
+const tg=Telegram.WebApp;tg.ready();tg.expand();
+let s,src,dst,msg="";
+const $=id=>document.getElementById(id);
+async function call(action,extra={}){
+  const r=await fetch("api",{method:"POST",body:JSON.stringify({initData:tg.initData,action,...extra})});
+  if(!r.ok){$("info").textContent="Откройте игру заново через бота.";return}
+  s=await r.json();render()}
+function btn(box,id,on,fn,off){
+  const [icon,name,price]=s.items[id],b=document.createElement("button");
+  b.textContent=`${icon} ${name} ${price}`;b.className=on?"on":"";b.disabled=!!off;b.onclick=fn;$(box).append(b)}
+function render(){
+  $("coins").textContent=s.coins+" монет";
+  if(!s.inv.includes(src))src=null;
+  ["inv","shop","buy"].forEach(i=>$(i).innerHTML="");
+  s.inv.forEach(id=>btn("inv",id,id===src,()=>{src=id;dst=null;msg="";render()}));
+  if(!s.inv.length)$("inv").textContent="Пусто. Купите первый предмет ниже.";
+  Object.keys(s.items).map(Number).forEach(id=>{
+    btn("shop",id,id===dst,()=>{dst=id;msg="";render()},!src||s.items[id][2]<=s.items[src][2]);
+    btn("buy",id,false,()=>call("buy",{item:id}),s.coins<s.items[id][2])});
+  const p=src&&dst?s.items[src][2]/s.items[dst][2]*95:0;
+  $("fill").style.width=p+"%";
+  $("info").textContent=msg||(p?`Шанс ${p.toFixed(1)}%. При неудаче предмет сгорит.`:"Выберите предмет и цель.");
+  $("go").disabled=!p}
+$("go").onclick=async()=>{
+  $("go").disabled=true;await call("forge",{src,dst});
+  msg=s.won?"Получилось, предмет в инвентаре.":"Не вышло, предмет сгорел.";dst=null;render()};
+$("daily").onclick=()=>call("daily");
+call("state");
+</script></body></html>
