@@ -1,0 +1,87 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>Апгрейд</title><script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#0d0a1a;--card:#19142e;--line:#2d2550;--hot:#ff5da2;--aqua:#4ef0d0;--gold:#ffc53d;--mut:#8b83ad}
+*{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-tap-highlight-color:transparent}
+body{background:radial-gradient(circle at 50% 25%,#2a1b55,var(--bg) 60%) fixed var(--bg);color:#fff;font:600 15px system-ui,sans-serif;padding:14px 14px calc(14px + env(safe-area-inset-bottom));max-width:460px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center}h1{font-size:28px}
+.pill{background:var(--card);border:1px solid var(--line);border-radius:30px;padding:8px 14px;color:var(--gold)}
+button{font:inherit;color:#fff;background:var(--card);border:1px solid var(--line);border-radius:16px;cursor:pointer}
+button:active{transform:scale(.95)}button:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:8px;overflow-x:auto;padding:12px 0}
+.it{flex:0 0 68px;height:74px;font-size:30px}.it small{display:block;font-size:11px;color:var(--gold)}
+.on{border-color:var(--aqua);box-shadow:0 0 14px #4ef0d066 inset}
+.stage{display:grid;grid-template-columns:64px 1fr 64px;gap:8px;align-items:center}
+.slot{height:78px;font-size:34px;display:grid;place-content:center;text-align:center}.slot small{font-size:11px;color:var(--mut)}
+.wheel{position:relative;aspect-ratio:1}
+svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#arc{transition:stroke-dasharray .5s cubic-bezier(.2,.8,.2,1);filter:drop-shadow(0 0 5px var(--aqua))}
+#ptr{position:absolute;inset:0;will-change:transform}
+#ptr:before{content:"";position:absolute;left:calc(50% - 11px);top:-8px;border:11px solid transparent;border-top:20px solid #fff;filter:drop-shadow(0 0 8px var(--hot))}
+.mid{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font-size:40px;font-variant-numeric:tabular-nums}
+.mid small{font-size:13px;color:var(--mut)}
+.win svg{animation:p .5s 3}@keyframes p{50%{transform:scale(1.07);filter:drop-shadow(0 0 24px var(--aqua))}}
+.lose{animation:s .4s}@keyframes s{25%{translate:-8px}75%{translate:8px}}
+input{width:100%;accent-color:var(--hot);height:32px}label{color:var(--mut);display:block;margin-top:18px}
+.m{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0 12px}.m button{padding:12px}
+#go{width:100%;padding:17px;border:0;background:linear-gradient(90deg,#7b4dff,var(--hot));font-size:17px}
+canvas{position:fixed;inset:0;pointer-events:none}
+</style></head><body>
+<header><h1>Апгрейд</h1><div class="pill">🪙 <span id="bal"></span></div></header>
+<div class="row" id="targets"></div>
+<div class="stage">
+<div class="slot pill" id="from"></div>
+<div class="wheel" id="wheel"><svg viewBox="0 0 200 200"><circle cx="100" cy="100" r="88" fill="#120e24" stroke="var(--line)" stroke-width="14"/><circle id="arc" cx="100" cy="100" r="88" fill="none" stroke="var(--aqua)" stroke-width="14" pathLength="100" stroke-dasharray="0 100" transform="rotate(-90 100 100)"/></svg><div id="ptr"></div><div class="mid"><div id="pct">0%</div><small id="msg">выбери цель</small></div></div>
+<div class="slot pill" id="to"></div>
+</div>
+<label>Добавить монеты: <span id="addv">0</span></label><input type="range" id="add" min="0" value="0">
+<div class="m"><button data-m="2">x2</button><button data-m="4">x4</button><button data-m="8">x8</button></div>
+<button id="go">Улучшить подарок</button>
+<label>Мои подарки (нажми, чтобы поставить)</label><div class="row" id="inv"></div>
+<canvas id="fx"></canvas>
+<script>
+const $=id=>document.getElementById(id),tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();
+const T=[['🧸',150],['🌹',250],['🎂',565],['🍜',800],['🧪',1200],['🚀',2400],['💍',4800],['👑',9600]];
+let S={bal:500,inv:[0,0,1]};try{S=JSON.parse(localStorage.getItem('up'))||S}catch(e){}
+let mine=null,goal=null,busy=false,rot=0;
+const save=()=>{try{localStorage.setItem('up',JSON.stringify(S))}catch(e){}};
+const stake=()=>(mine===null?0:T[S.inv[mine]][1])+ +$('add').value;
+const chance=()=>goal===null?0:Math.min(.8,stake()/T[goal][1]*.95);
+function btn(i,on,fn){const b=document.createElement('button');b.className='it'+(on?' on':'');b.innerHTML=T[i][0]+'<small>'+T[i][1]+'</small>';b.disabled=busy;b.onclick=fn;return b}
+function draw(){
+ $('bal').textContent=S.bal;$('add').max=S.bal;$('addv').textContent=$('add').value;
+ $('targets').replaceChildren(...T.map((t,i)=>btn(i,goal===i,()=>{goal=i;clear()})));
+ $('inv').replaceChildren(...S.inv.map((t,i)=>btn(t,mine===i,()=>{mine=mine===i?null:i;clear()})));
+ const slot=(i,txt)=>i===null?'+<small>'+txt+'</small>':T[i][0]+'<small>'+T[i][1]+'</small>';
+ $('from').innerHTML=slot(mine===null?null:S.inv[mine],'ставка');$('to').innerHTML=slot(goal,'цель');
+ const c=chance();$('pct').textContent=(c*100).toFixed(1)+'%';$('arc').setAttribute('stroke-dasharray',c*100+' 100');
+ const broke=!S.inv.length&&S.bal<50;
+ $('go').textContent=broke?'Получить 500 бесплатных монет':'Улучшить подарок';
+ $('go').disabled=busy||(!broke&&(!c||stake()>=T[goal][1]));
+ $('add').disabled=busy;document.querySelectorAll('[data-m]').forEach(b=>b.disabled=busy)}
+function clear(){$('msg').textContent=goal===null?'выбери цель':'шанс';$('wheel').classList.remove('win','lose');draw()}
+$('add').oninput=clear;
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{const want=stake()*b.dataset.m;if(!want){$('msg').textContent='сначала ставка';return}
+ goal=T.reduce((a,t,i)=>Math.abs(t[1]-want)<Math.abs(T[a][1]-want)?i:a,0);clear()});
+$('go').onclick=()=>{
+ if(!S.inv.length&&S.bal<50){S.bal=500;save();return draw()}
+ const c=chance(),g=goal,roll=crypto.getRandomValues(new Uint32Array(1))[0]/2**32,win=roll<c;
+ // результат списывается и сохраняется до анимации
+ S.bal-=+$('add').value;if(mine!==null)S.inv.splice(mine,1);if(win)S.inv.push(g);save();
+ busy=true;mine=null;const shown=$('pct').textContent;draw();$('add').value=0;
+ $('pct').textContent=shown;$('arc').setAttribute('stroke-dasharray',c*100+' 100');$('msg').textContent='крутим';
+ const from=rot,to=from-from%360+360*6+roll*360,t0=performance.now();let tick=0;
+ requestAnimationFrame(function f(now){
+  const p=Math.min(1,Math.max(0,(now-t0)/5500));rot=from+(to-from)*(1-(1-p)**4);
+  $('ptr').style.transform=`rotate(${rot}deg)`;
+  const k=Math.floor(rot/30);if(k!==tick){tick=k;tg?.HapticFeedback?.selectionChanged()}
+  if(p<1)return requestAnimationFrame(f);
+  busy=false;draw();$('pct').textContent=shown;$('arc').setAttribute('stroke-dasharray',c*100+' 100');
+  $('msg').textContent=win?'победа '+T[g][0]:'не повезло';$('wheel').classList.add(win?'win':'lose');
+  tg?.HapticFeedback?.notificationOccurred(win?'success':'error');if(win)boom()})};
+function boom(){const cv=$('fx'),x=cv.getContext('2d');cv.width=innerWidth;cv.height=innerHeight;
+ const r=$('wheel').getBoundingClientRect(),P=[...Array(120)].map(()=>({x:r.x+r.width/2,y:r.y+r.height/2,vx:(Math.random()-.5)*14,vy:Math.random()*-12-2,c:['#ff5da2','#4ef0d0','#ffc53d'][Math.random()*3|0]}));
+ let n=0;(function f(){x.clearRect(0,0,cv.width,cv.height);P.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=.4;x.fillStyle=p.c;x.fillRect(p.x,p.y,6,9)});if(++n<90)requestAnimationFrame(f);else x.clearRect(0,0,cv.width,cv.height)})()}
+draw();
+</script></body></html>
